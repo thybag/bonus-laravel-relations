@@ -16,6 +16,7 @@ class HasManyViaMany extends Relation
     protected $relationArray = [];
     protected $finalKey;
     protected $foreignKey;
+    protected $appliedRelationJoins = 0;
 
     // Try and be smart
     protected $previousModel = false;
@@ -167,6 +168,28 @@ class HasManyViaMany extends Relation
     }
 
     /**
+     * Determine whether the relation has any results.
+     *
+     * @return bool
+     */
+    public function exists()
+    {
+        $this->initJoins();
+        return $this->query->exists();
+    }
+
+    /**
+     * Determine whether the relation has no results.
+     *
+     * @return bool
+     */
+    public function doesntExist()
+    {
+        $this->initJoins();
+        return $this->query->doesntExist();
+    }
+
+    /**
      * Implement a count
      * @param  columns
      * @return Int
@@ -229,8 +252,8 @@ class HasManyViaMany extends Relation
         $joins = !empty($this->query->getQuery()->joins) ? $this->query->getQuery()->joins : [];
         $this->query->getQuery()->joins = [];
 
-        // Apply relation joins
-        foreach ($this->relationArray as $join) {
+        // Apply relation joins that have not yet been added.
+        foreach (array_slice($this->relationArray, $this->appliedRelationJoins) as $join) {
             // Array? or just a raw class
             if (is_array($join)) {
                 call_user_func_array([$this, 'handleJoinVia'], $join);
@@ -239,10 +262,17 @@ class HasManyViaMany extends Relation
             } else {
                 throw new InvalidArgumentException('Unknown join type passed to manyViaMany via array.');
             }
+            $this->appliedRelationJoins++;
         }
 
-        // Re-add existing joins to the end (we need to ensure relation joins run first)
-        $this->query->getQuery()->joins = array_merge($this->query->getQuery()->joins, $joins);
+        // Keep relation joins before any joins added to the query by the caller.
+        $newJoins = $this->query->getQuery()->joins;
+        $previousJoinCount = $this->appliedRelationJoins - count($newJoins);
+        $this->query->getQuery()->joins = array_merge(
+            array_slice($joins, 0, $previousJoinCount),
+            $newJoins,
+            array_slice($joins, $previousJoinCount)
+        );
 
         return $this;
     }

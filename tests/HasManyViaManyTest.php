@@ -141,6 +141,59 @@ class HasManyViaManyTest extends TestCase
         $this->assertEquals(2, $regions->count());
     }
 
+    public function testHasManyViaManyExists()
+    {
+        [$uk, $usa] = $this->setUpData();
+        $france = Region::where('name', 'France')->firstOrFail();
+
+        $this->assertTrue($uk->products()->exists());
+        $this->assertTrue($usa->productsUsingArrayJoins()->exists());
+        $this->assertFalse($france->products()->exists());
+        $this->assertTrue($uk->products()->where('products.name', 'Cheese')->exists());
+        $this->assertFalse($usa->products()->where('products.name', 'Cheese')->exists());
+        $this->assertFalse($uk->products()->doesntExist());
+        $this->assertTrue($france->products()->doesntExist());
+        $this->assertTrue($uk->regionsMyProductsAreSourcedFrom()->exists());
+        $this->assertFalse($france->regionsMyProductsAreSourcedFrom()->exists());
+
+        $shop = Shop::where('name', 'CheeseExpress')->firstOrFail();
+        $this->assertTrue($shop->franchiseNotes()->exists());
+    }
+
+    public function testHasManyViaManyExistsWithAdditionalJoin()
+    {
+        [$uk] = $this->setUpData();
+
+        $this->assertTrue($uk->products()
+            ->leftJoin('notes', 'notes.noteable_id', '=', 'products.id')
+            ->where('notes.note', 'Hi')
+            ->exists());
+    }
+
+    public function testHasManyViaManyExistsDoesNotBreakOtherQueriesOnTheSameRelation()
+    {
+        [$uk] = $this->setUpData();
+        $products = $uk->products();
+
+        $this->assertTrue($products->exists());
+        $this->assertTrue($products->exists());
+        $this->assertNotNull($products->first());
+        $this->assertTrue($products->exists());
+    }
+
+    public function testHasManyViaManyCanAddJoinsAfterInitialization()
+    {
+        [$uk] = $this->setUpData();
+        $products = $uk->hasManyViaMany(Product::class, 'id', 'franchises.region_id')
+            ->via(Shop::class)
+            ->leftJoin('notes', 'notes.noteable_id', '=', 'franchises.id');
+
+        $products->initJoins();
+        $products->via(Franchise::class);
+
+        $this->assertTrue($products->where('notes.note', 'Secret Cheese')->exists());
+    }
+
     public function testHasManyViaManyWhereHasWithOptions()
     {
         $this->setUpData();
