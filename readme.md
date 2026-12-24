@@ -42,6 +42,8 @@ public function products()
 }
 ```
 
+Use `$region->products()->exists()` or `doesntExist()` to check for related records without loading them.
+
 ### HasAggregate
 Get an aggregate result as a relation. The main benefit of this approach is it allows easy lazy loading of this data on collections + interaction with the results in a more eloquent like way.
 
